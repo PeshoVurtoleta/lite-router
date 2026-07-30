@@ -1,0 +1,70 @@
+{
+  "name": "@zakkster/lite-router",
+  "version": "1.0.0",
+  "author": "Zahary Shinikchiev <shinikchiev@yahoo.com>",
+  "description": "Zero-GC, sub-2KB SPA router for the lite-signal ecosystem. URL pathname, query params, and route matches as fine-grained reactive signals — components re-render only when their slice of the URL actually changes.",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./index.js",
+  "module": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "node": "./index.js",
+      "import": "./index.js",
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "src/",
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "llms.txt",
+    "LICENSE.txt"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:gc": "node --expose-gc --test test/*.test.js",
+    "bench": "node --expose-gc bench/bench.js",
+    "verify": "npm run test:gc && npm run bench",
+    "demo": "node -e \"console.log('Open example/demo.html in any browser')\""
+  },
+  "keywords": [
+    "router",
+    "spa-router",
+    "reactive",
+    "signals",
+    "lite-signal",
+    "fine-grained",
+    "zero-gc",
+    "zero-dependency",
+    "history-api",
+    "pushstate",
+    "query-params",
+    "url",
+    "tiny",
+    "esm"
+  ],
+  "dependencies": {
+    "@zakkster/lite-signal": "^1.1.2"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/PeshoVurtoleta/lite-router#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/PeshoVurtoleta/lite-router.git"
+  },
+  "bugs": {
+    "url": "https://github.com/PeshoVurtoleta/lite-router/issues",
+    "email": "shinikchiev@yahoo.com"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/PeshoVurtoleta"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,85 @@
+# @zakkster/lite-router
+
+> Zero-GC, sub-2KB SPA router for the lite-signal ecosystem. Exposes browser URL
+> state (pathname, hash, query params, route matches) as fine-grained reactive
+> signals built on @zakkster/lite-signal. Consumers subscribe to exactly the
+> slice of the URL they read, and lite-signal's Object.is equality gate stops
+> propagation at any node whose value did not change — so a component re-renders
+> only when ITS slice of the URL actually moves, never on every navigation.
+
+- License: MIT. Author: Zahary Shinikchiev.
+- Module type: ESM only. Dependency: @zakkster/lite-signal ^1.1.1.
+- Environment: browser (history/location API). Imports safely under Node/SSR (no-ops without `window`).
+- Install: `npm i @zakkster/lite-router`
+
+## Mental model
+
+A "signal" here is the lite-signal read function. Call it to read the value;
+calling it inside an `effect`/`computed` subscribes to it. `.peek()` reads
+without subscribing. Three trunk signals mirror the browser URL and stay in
+sync via auto-attached `popstate`/`hashchange` listeners plus `navigate()`.
+Everything else is `computed` derived from the trunk. The unique property is
+fine-grained propagation: changing one query key wakes only consumers of that
+key, not all subscribers.
+
+## Public API
+
+- `pathname: Signal<string>` — current `location.pathname`, kept in sync. Writable but prefer `navigate`.
+- `hash: Signal<string>` — current `location.hash`, including leading `#`.
+- `query: Computed<URLSearchParams>` — parsed query string; re-derives only when the literal string changes.
+- `queryParam(key: string): Computed<string | null>` — memoized per-key computed (same key → same node). Returns the value or `null`. Propagation stops here unless this key changed. THIS is how you read query state.
+- `route(pattern: string): Computed<Record<string,string> | null>` — compiles `pattern` once to an anchored RegExp; the read returns a params object on match or `null`. Patterns: `/about` (static → shared frozen `{}`), `/users/:id` (→ `{id}`), `/files/:name.json` (literal `.json`), `*` (catch-all). Params are `decodeURIComponent`-decoded with raw-segment fallback on malformed escapes. `:param` matches `[^/]+` (no slash crossing). Trailing slash optional.
+- `navigate(to: string, options?: { replace?: boolean }): void` — pushState (or replaceState if `replace`), then syncs the graph. Also `navigate.back()`, `navigate.forward()`.
+- `interceptLinks(root = document.body): () => void` — delegates one `click` listener; routes same-origin `<a>` clicks through `navigate`. Returns a teardown. Bypasses modified clicks, non-left buttons, pre-`defaultPrevented` events, cross-origin links, `target="_blank"`, `download`, `mailto:`/`tel:`, and SVG anchors. No-op without a DOM.
+- `_resetRouter(): void` — @internal test-isolation utility. Clears caches, resets trunk signals to `/`/``/``, re-binds listeners (router stays live).
+
+## Usage
+
+```js
+import { route, queryParam, navigate, interceptLinks } from '@zakkster/lite-router';
+import { effect } from '@zakkster/lite-signal';
+
+const user = route('/users/:id');
+const sort = queryParam('sort');
+
+effect(() => { const m = user(); if (m) renderUser(m.id); }); // only while on /users/:id
+effect(() => applySort(sort()));                              // only when ?sort changes
+
+interceptLinks();
+navigate('/users/42?sort=desc');        // push
+navigate('/login', { replace: true });  // replace
+```
+
+Nested routes: compose independent `route()` signals (`if (child()) ... else if (parent()) ...` in one effect); there is no built-in outlet system by design. Async/guards: use lite-signal `watch`/`whenAsync` against route signals; redirect via `navigate(..., { replace: true })`.
+
+## Guarantees (pinned by the test suite)
+
+- No-op navigations propagate nothing (Object.is gate).
+- Hash-only change touches only `hash`; pathname/query consumers stay asleep.
+- `queryParam(key)` memoized — one node per key; cache does not grow on reuse.
+- Static routes return a stable frozen `{}` (no downstream churn).
+- Regex metacharacters in patterns are literal (`/v1.0/x` ≠ `/v1x0/x`).
+- Malformed percent-encoding never throws.
+- SSR/no-DOM safe import.
+- Graph node count flat across 50,000 navigations (no leak).
+
+## Measured performance (Node 22, one run; ratios stable across hardware)
+
+- ~500,000 two-param route matches/sec; ~850,000 static matches/sec.
+- Retained heap growth per navigation ≈ 0 bytes (signal propagation is pooled/allocation-free; only short-lived match array + params object per matched nav, which do not accumulate).
+- 16× fewer downstream re-renders than a broadcast router: 16 independent widgets, one param changed per navigation → exactly 1 wakeup vs 16. Scales with subscriber count.
+
+## Commands
+
+- `npm test` — 37-test suite (the GC test self-skips without `--expose-gc`).
+- `npm run test:gc` — full suite incl. zero-allocation guarantee.
+- `npm run bench` — throughput + allocation + surgical-update benchmark; writes `bench/bench-results.json`.
+- `npm run verify` — `test:gc && bench`.
+- Demo: open `example/demo.html` (self-contained single file, no build/server).
+
+## Source layout
+
+- `src/RouterCore.js` — trunk signals, query/queryParam, navigate, listeners, `_resetRouter`.
+- `src/RouteFactory.js` — `route()` + `compilePattern()`.
+- `src/LinkInterceptor.js` — `interceptLinks()`.
+- `index.js` — re-exports. `index.d.ts` — TypeScript definitions.
