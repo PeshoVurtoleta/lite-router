@@ -5,6 +5,7 @@
 
 // Export the Trunk Signals and Navigation
 export {
+    VERSION,
     pathname,
     hash,
     query,

@@ -1,5 +1,8 @@
 import { signal, computed } from '@zakkster/lite-signal';
 
+/** Package version. Kept in three-place sync with package.json and CHANGELOG.md. */
+export const VERSION = '1.0.1';
+
 // ─────────────────────────────────────────────────────────
 //  TRUNK SIGNALS
 //  These read directly from the browser on initialization.

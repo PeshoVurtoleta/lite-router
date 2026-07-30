@@ -105,10 +105,13 @@ It's ~200 lines on top of [`@zakkster/lite-signal`](https://www.npmjs.com/packag
 ## Install
 
 ```bash
-npm i @zakkster/lite-router
+npm i @zakkster/lite-router @zakkster/lite-signal
 ```
 
-ESM-only. One peer-ish dependency: `@zakkster/lite-signal` (the reactive core).
+ESM-only. `@zakkster/lite-signal` (the reactive core) is a **peer dependency**:
+install it alongside so your app and the router share one reactive graph. Two
+copies would be two graphs, and the router's signals would never drive your
+effects. The peer range is `^1.1.0`.
 
 ```js
 import { route, queryParam, navigate, pathname, hash, query, interceptLinks } from '@zakkster/lite-router';

@@ -7,6 +7,9 @@
  * tracking context, to subscribe); `.peek()` reads without subscribing.
  */
 
+/** Package version, in three-place sync with package.json and CHANGELOG.md. */
+export const VERSION: string;
+
 /** A writable lite-signal: call to read, `.set` to write, `.peek` to read untracked. */
 export interface Signal<T> {
     (): T;

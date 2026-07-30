@@ -1,0 +1,1 @@
+- [X-PEER done, LR1 next](next-session-xpeer.md) — v1.0.1 peer move shipped (uncommitted); next session is LR1 v1.1.0
