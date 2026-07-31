@@ -44,9 +44,12 @@ export function installDOM(startUrl = `${ORIGIN}/`) {
         get href() { return url.href; },
     };
 
+    let pushCount = 0;
+    let replaceCount = 0;
+
     const history = {
-        pushState(_state, _title, to) { url = new URL(to, url); },
-        replaceState(_state, _title, to) { url = new URL(to, url); },
+        pushState(_state, _title, to) { pushCount++; url = new URL(to, url); },
+        replaceState(_state, _title, to) { replaceCount++; url = new URL(to, url); },
         back() {},
         forward() {},
     };
@@ -60,11 +63,15 @@ export function installDOM(startUrl = `${ORIGIN}/`) {
         url = new URL(to, url);
         win.dispatchEvent('popstate', {});
     };
-    // Test-only: change just the hash and fire `hashchange`.
+    // Test-only: change just the hash and fire `hashchange`. In hash mode the
+    // fragment IS the app URL, so `__setHash('/a?b=c')` seeds the whole route.
     win.__setHash = (h) => {
         url = new URL(url.pathname + url.search + (h.startsWith('#') ? h : `#${h}`), url);
         win.dispatchEvent('hashchange', {});
     };
+    // Test-only: history-call counters, to prove the unchanged-URL no-op (LR-04).
+    win.__counts = () => ({ push: pushCount, replace: replaceCount });
+    win.__resetCounts = () => { pushCount = 0; replaceCount = 0; };
 
     globalThis.window = win;
     globalThis.history = history;

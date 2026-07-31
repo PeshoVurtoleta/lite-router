@@ -1,6 +1,6 @@
 {
   "name": "@zakkster/lite-router",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Zahary Shinikchiev <shinikchiev@yahoo.com>",
   "description": "Zero-GC, sub-2KB SPA router for the lite-signal ecosystem. URL pathname, query params, and route matches as fine-grained reactive signals — components re-render only when their slice of the URL actually changes.",
   "type": "module",

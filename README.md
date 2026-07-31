@@ -233,7 +233,7 @@ All reads are lite-signal functions: **call them** to get the value (and, inside
 | Export | Type | Description |
 |---|---|---|
 | `pathname` | `Signal<string>` | `window.location.pathname`, kept in sync. Writable, but prefer `navigate`. |
-| `hash` | `Signal<string>` | `window.location.hash`, including the leading `#`. |
+| `hash` | `Signal<string>` | `window.location.hash`, including the leading `#`. In [hash mode](#hash-mode) this is the *inner* fragment (a second `#` inside the route). |
 | `query` | `Computed<URLSearchParams>` | Parsed query string. Re-derives only when the literal string changes. |
 
 > **`query()` is a `URLSearchParams`, not a plain object — read it with `.get()`.** It does not spread or serialize:
@@ -249,9 +249,13 @@ All reads are lite-signal functions: **call them** to get the value (and, inside
 
 A memoized computed for a single query key. Calling with the same key returns the **same** node (no graph explosion across views). Returns the value or `null` if absent. Propagation stops here unless *this key* changed. Keys must be statically enumerable — each distinct key mints one cached node for the module's life (an unbounded set of dynamic keys fails closed with a `CapacityError` rather than leaking).
 
+### `queryParamAll(key) → Computed<string[]>`
+
+The multi-valued sibling of `queryParam`, for repeated keys (`?tag=a&tag=b` → `['a', 'b']`). Memoized per key like `queryParam`, and returns a shared frozen `[]` when the key is absent. A custom **length + element-wise equality** keeps it surgical: a change to an unrelated key does not wake it, and two navigations that leave this key's values untouched propagate nothing (a fresh `getAll()` array would otherwise defeat the `Object.is` gate and re-run every subscriber on every navigation). Value **order is significant** — `?tag=a&tag=b` and `?tag=b&tag=a` are different values. Same static-enumerability contract as `queryParam`.
+
 ### `queryObject() → Record<string, string>`
 
-A plain-object snapshot of the current query string, e.g. `{ sort: 'asc' }` — the escape hatch for `query()`'s `URLSearchParams`. Allocates a fresh object per call and collapses duplicate keys to their last value. Use `queryParam(key)` on hot paths and `query().getAll(key)` for multi-valued keys.
+A plain-object snapshot of the current query string, e.g. `{ sort: 'asc' }` — the escape hatch for `query()`'s `URLSearchParams`. Allocates a fresh object per call and collapses duplicate keys to their last value. Use `queryParam(key)` on hot paths and `queryParamAll(key)` for multi-valued keys.
 
 ### `route(pattern) → Computed<Record<string,string> | null>`
 
@@ -287,14 +291,50 @@ setQuery({ sort: null });       // -> /list?page=2            (sort deleted)
 setQuery({ view: 'grid' }, { replace: true });
 ```
 
+### `beforeNavigate(fn) → () => void`
+
+Install a **single** synchronous navigation guard (or clear it with `null`). It runs on the programmatic-navigation path only — `navigate`, `setQuery`, and `interceptLinks` — *before* the URL changes:
+
+```js
+const off = beforeNavigate((to) => {
+  if (formDirty && to !== '/editor') return false;      // cancel
+  if (!loggedIn  && to.startsWith('/admin')) return '/login'; // redirect (replace)
+  // return undefined -> proceed
+});
+// ...later:
+off();                       // teardown clears the guard if it's still current
+beforeNavigate(null);        // or clear explicitly
+```
+
+- Return **`false`** to cancel (no history entry, no graph work).
+- Return a **string** to redirect to it (via `replace`, so the cancelled target leaves no entry). Redirecting to the same target you're navigating to simply proceeds — the common "send everything to `/login` except `/login`" pattern terminates; a genuine ping-pong (`/a → /b → /a`) fails closed with a redirect-loop error.
+- Return anything else (**`undefined`**) to proceed.
+
+This is deliberately *one* slot, not a middleware pipeline — it covers unsaved-changes prompts and auth redirects without inventing ordering semantics. **Browser Back/Forward (`popstate`/`hashchange`) is observed, never cancelled**: the URL has already changed by the time the event fires, so the router syncs to it. A guard that throws aborts the navigation and propagates the error, leaving the router fully usable.
+
 ### `configure(options?)`
 
 Startup-time configuration. Must be called **before the first `navigate()`** — the router locks on first navigation and a later `configure()` throws.
 
 | Option | Type | Description |
 |---|---|---|
-| `basePath` | `string` | A URL prefix (e.g. `/app`) stripped from `pathname` on read and prepended by `navigate` on write. For GitHub Pages / iframe sub-path hosting. `navigate('/x')` under base `/app` writes `/app/x` and the `pathname` signal reads `/x`. |
-| `url` | `string` | Seed the full URL with no `window` (SSR/tests). Throws in the browser, where `window.location` is the source of truth. |
+| `mode` | `'history' \| 'hash'` | `'history'` (default) or `'hash'`. In hash mode the whole route + query surface lives after `#`. See [Hash mode](#hash-mode). |
+| `basePath` | `string` | A URL prefix (e.g. `/app`) stripped from `pathname` on read and prepended by `navigate` on write. For GitHub Pages / iframe sub-path hosting. `navigate('/x')` under base `/app` writes `/app/x` and the `pathname` signal reads `/x`. **History mode only** (inert in hash mode, where the base lives before the `#`). |
+| `url` | `string` | Seed the full URL with no `window` (SSR/tests). Throws in the browser, where `window.location` is the source of truth. In hash mode the fragment (after the first `#`) is taken as the app URL. |
+
+#### Hash mode
+
+`configure({ mode: 'hash' })` moves the whole route + query surface after the `#` — `#/users/42?sort=desc` — so routing works from `file://`, static hosting with no rewrite rules, and sandboxed iframes. **The public signal API is identical**; only the sync layer differs (`hashchange`-driven, no history rewrites), so the entire test suite runs unchanged in both modes.
+
+The one place the two modes' surface diverges in *meaning* is the `hash` trunk signal. In hash mode the app URL already lives in the fragment, so `hash` becomes the **fragment-within-the-fragment** — a second `#` inside the route:
+
+```
+#/users/42?sort=desc#section
+ └─ pathname ─┘└ query ┘└ hash ┘
+   /users/42   ?sort=desc  #section
+```
+
+Plain `<a href="#/users/42">` anchors also work natively in hash mode (the browser updates the fragment and `hashchange` syncs the graph) — but those bypass `beforeNavigate`, which is a programmatic-path hook. Route such links through `navigate()` if you need the guard. (`interceptLinks` is the history-mode counterpart.)
 
 ### `@zakkster/lite-router/testing`
 
@@ -345,11 +385,11 @@ Two levels of verification.
 ### 1. Unit tests — "does it do what it says?"
 
 ```bash
-npm test          # 37 assertions, no flags needed (the GC test self-skips)
-npm run test:gc   # all 37 including the zero-allocation guarantee
+npm test          # full suite, no flags needed (the GC test self-skips)
+npm run test:gc   # everything including the zero-allocation guarantee
 ```
 
-A clean run ends with `pass 37, fail 0`. Suitable for CI. Coverage:
+A clean `npm run test:gc` ends with `pass 118, fail 0`. Suitable for CI. Coverage:
 
 | Group | What's tested |
 |---|---|
@@ -358,6 +398,10 @@ A clean run ends with `pass 37, fail 0`. Suitable for CI. Coverage:
 | **Surgical updates** | changing `?page` does **not** re-run a `?sort` consumer; the consumer wakes exactly once when `?sort` moves |
 | Route matching | single/multi params, URL-decoding, malformed-escape fallback, trailing slash, catch-all, slash boundaries |
 | **Regex escaping** | a literal `.` is not a wildcard; literal suffix around a `:param` |
+| **Both sync modes** | the whole public-API battery runs in `history` **and** `hash` mode (parity by contract) |
+| **Hash mode** | fragment-within-fragment (`#/a?b=c#section`) semantics; `hashchange` sync; `basePath` inert |
+| **`beforeNavigate`** | cancel / redirect / proceed; same-target collapse; ping-pong loop fails closed; a throwing guard doesn't wedge; `popstate` observed not cancelled |
+| **`queryParamAll`** | repeated-key values, stable frozen `[]`, order significance, surgical wake, oracle vs `getAll` |
 | Link interception | internal hijack, and bypass of modifiers / external origin / `_blank` / `download` / `mailto:`/`tel:` / SVG anchors / pre-prevented events; teardown removes the listener |
 | Graph hygiene | node count is flat across 50,000 navigations (no leak); `queryParam` cache doesn't grow on key reuse |
 | Zero-allocation | retained heap grows < 256 KB over 200,000 navigations (requires `--expose-gc`) |
@@ -388,16 +432,17 @@ Reproduces the throughput, allocation, and surgical-update numbers above on your
 example/demo.html
 ```
 
-Double-click it — **no build step, no server, no install.** It's a single self-contained file. Inside it, the actual `route()` / `queryParam()` / `navigate()` logic runs on a compact reactive core with the same `Object.is`-gated propagation as lite-signal.
+Double-click it — **no build step, no server, no install.** It runs on real `@zakkster/lite-router` and `@zakkster/lite-signal` (an import map resolves both to the repo's own files), and it runs in **hash mode**, which is exactly what lets a router work from `file://` with no server rewriting paths.
 
-The demo is a **routing console**: the URL sits at the top as a color-coded "bus", and below it are independent consumer cards, each a reactive effect bound to one slice (a route param, a single query key, the pathname). Change part of the URL and **only the cards consuming that slice flash and tick their render counter** — everything else stays still. A live scoreboard tallies lite-router's re-renders against a naive router that would re-render every consumer on every navigation, and shows the multiplier climbing.
+It's a small, honest tour of the actual API:
 
-| Control | Action |
+| Route | Demonstrates |
 |---|---|
-| Preset buttons | Jump to routes / flip one query param |
-| `⚡ flip one random param ×25` | Rapid-fire single-param changes — watch the scoreboard ratio climb |
-| URL input + `go →` | Navigate anywhere by hand |
-| `reset counters` | Zero the scoreboard |
+| `#/users/:id?sort=…` | a route param + a single `queryParam`; the sort buttons are `navigate()` calls |
+| `#/gallery?tag=a&tag=b` | `queryParamAll('tag')` — repeated keys as a reactive `string[]` |
+| `#/editor` | a `beforeNavigate` guard: check "dirty" and it cancels navigation away (with a live log) |
+
+Every readout is a lite-signal `effect` bound to one slice of the URL, so only the affected pieces update on each navigation.
 
 ---
 
@@ -413,7 +458,7 @@ The library uses only `history`, `location`, `URL`, `URLSearchParams`, and stand
 | Node.js 18+ | ✅ (imports safely; no-ops without a `window`) |
 | Bun / Deno | ✅ |
 
-> The standalone `example/demo.html` additionally uses CSS `mask-image` and modern fonts; any 2021+ browser renders it fully.
+> The standalone `example/demo.html` uses an [import map](https://caniuse.com/import-maps) (Chrome/Edge 89+, Firefox 108+, Safari 16.4+); any 2023+ browser runs it directly from disk.
 
 ---
 
@@ -430,22 +475,25 @@ Behaviours the test suite pins down:
 - **Params don't cross slashes.** `:id` matches `[^/]+`; `/a/:id` does not match `/a/b/c`.
 - **SSR / no-DOM safe.** Importing under Node seeds `'/'`/`''`/`''` and skips listener attachment; nothing throws.
 - **The graph doesn't leak.** Across 50,000 navigations the active node count is exactly what it started — no accumulation.
+- **Both modes pass the same suite.** The public-API battery runs in `history` and `hash` mode; only the sync layer differs.
+- **`beforeNavigate` is one synchronous slot.** Cancel/redirect/proceed on the programmatic path; Back/Forward is observed, not cancelled; a ping-pong redirect fails closed; a throwing guard doesn't wedge the router.
+- **`queryParamAll` stays surgical.** Its length+element equality means an unrelated key change — or a re-navigation with the same values — wakes no subscriber, despite `getAll()` returning a fresh array each time.
 
 ---
 
 ## FAQ
 
 **How is this different from a hash router or `history` wrapper?**
-Those give you *one* signal/event for "the URL changed". lite-router gives you a *graph* — per-route and per-param signals — so consumers subscribe narrowly and the equality gate suppresses irrelevant updates. The [surgical-updates](#the-unique-part-surgical-updates) section is the concrete difference.
+Those give you *one* signal/event for "the URL changed". lite-router gives you a *graph* — per-route and per-param signals — so consumers subscribe narrowly and the equality gate suppresses irrelevant updates. The [surgical-updates](#the-unique-part-surgical-updates) section is the concrete difference. (lite-router *can* run as a hash router — `configure({ mode: 'hash' })` — but the fine-grained graph is the same in both modes.)
+
+**What about route guards / async data?**
+For a synchronous cancel-or-redirect (unsaved changes, auth), use [`beforeNavigate`](#beforenavigatefn------void). For async, use lite-signal's `watch` / `whenAsync` against the route signals and redirect via `navigate(..., { replace: true })`.
 
 **Do I need a rendering framework?**
 No. Anything that can run a callback works — call `mount`/`render`/`patch` inside an `effect`. It pairs naturally with lite-signal-driven UIs, but it's framework-agnostic.
 
 **Nested routes?**
 Compose them. `route('/users/:id')` and `route('/users/:id/posts/:postId')` are independent signals; layout logic is just `if (child()) … else if (parent()) …` inside one effect. There's no built-in outlet system — by design.
-
-**What about route guards / async data?**
-Use lite-signal's `watch` / `whenAsync` against the route signals: `whenAsync(() => user())` resolves when you land on the route. Redirect by calling `navigate(..., { replace: true })` from an effect.
 
 **Why is the query string private but `pathname` public?**
 You almost never want to react to the raw `?a=b&c=d` string — you want a specific key. `queryParam(key)` gives you that with per-key equality. `query` is exposed for the rare full-parse case.

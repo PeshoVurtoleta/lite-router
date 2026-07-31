@@ -1,1 +1,1 @@
-- [LR1 done, LR2 next](next-session-xpeer.md) — lite-router v1.1.0 built & verified (uncommitted): torture suite + SSR fix + setQuery/queryObject/configure/basePath/typed-params/testing-subpath. Next is LR2 (hash mode + guard)
+- [LR2 done, LR3 next](next-session-xpeer.md) — lite-router: v1.1.0 PUBLISHED; v1.2.0 built & verified (uncommitted): mode:'hash' + beforeNavigate guard + queryParamAll + dual-mode suite (118 tests) + file:// demo. Next is LR3 (bench protocol v3 + torture in both modes). Both v1.1.0 & v1.2.0 uncommitted.

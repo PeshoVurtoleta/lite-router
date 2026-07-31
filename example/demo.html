@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>lite-router - hash mode demo (file://)</title>
+<style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+        font: 15px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+        margin: 0; padding: 2rem; max-width: 60rem; margin-inline: auto;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 .25rem; }
+    .sub { opacity: .65; margin: 0 0 1.5rem; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+    nav a {
+        text-decoration: none; padding: .4rem .8rem; border-radius: .5rem;
+        border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+        color: inherit;
+    }
+    nav a.active { background: color-mix(in srgb, currentColor 14%, transparent); font-weight: 600; }
+    .panel {
+        border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+        border-radius: .75rem; padding: 1.25rem; margin-bottom: 1rem;
+    }
+    code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+    .url { font-size: .9rem; opacity: .8; word-break: break-all; }
+    .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .5rem 0; }
+    button {
+        font: inherit; padding: .35rem .7rem; border-radius: .5rem; cursor: pointer;
+        border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+        background: color-mix(in srgb, currentColor 8%, transparent); color: inherit;
+    }
+    .tag { display: inline-block; padding: .1rem .5rem; border-radius: 1rem;
+        background: color-mix(in srgb, currentColor 15%, transparent); margin: .15rem; }
+    .muted { opacity: .6; }
+    #log { font-size: .85rem; max-height: 8rem; overflow: auto; }
+    #log div { padding: .1rem 0; border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); }
+</style>
+<!--
+    Self-contained: no build, no server. Open this file directly (file://).
+    The import map resolves the two bare specifiers to the repo's own files, so
+    hash mode is what makes routing work with no history-rewrite server.
+-->
+<script type="importmap">
+{
+    "imports": {
+        "@zakkster/lite-signal": "../node_modules/@zakkster/lite-signal/Signal.js",
+        "@zakkster/lite-router": "../index.js"
+    }
+}
+</script>
+</head>
+<body>
+<h1>lite-router &mdash; hash mode</h1>
+<p class="sub">Opened from <code>file://</code> with no server. Routing lives after the <code>#</code>.</p>
+
+<nav id="nav">
+    <a href="#/">Home</a>
+    <a href="#/users/42?sort=desc">User 42</a>
+    <a href="#/gallery?tag=red&tag=blue">Gallery</a>
+    <a href="#/editor">Editor (guarded)</a>
+</nav>
+
+<div class="panel">
+    <div class="url">location.hash = <span id="hashval" class="mono"></span></div>
+    <div class="row"><strong>pathname:</strong> <span id="pathname" class="mono"></span></div>
+    <div class="row"><strong>route match:</strong> <span id="match" class="mono"></span></div>
+</div>
+
+<div class="panel" id="view"></div>
+
+<div class="panel">
+    <strong>beforeNavigate guard</strong>
+    <p class="muted">The Editor route arms a guard: leaving it asks for confirmation
+    (auth/unsaved-changes pattern). Toggle "dirty" to see it cancel.</p>
+    <div class="row">
+        <label><input type="checkbox" id="dirty" /> editor is dirty</label>
+    </div>
+</div>
+
+<div class="panel">
+    <strong>event log</strong>
+    <div id="log"></div>
+</div>
+
+<script type="module">
+import { effect } from '@zakkster/lite-signal';
+import {
+    VERSION, configure, navigate, beforeNavigate,
+    pathname, hash, query, queryParam, queryParamAll, route,
+} from '@zakkster/lite-router';
+
+// Hash mode MUST be set before the first navigation.
+configure({ mode: 'hash' });
+
+document.title = `lite-router v${VERSION} - hash mode demo`;
+
+const $ = (id) => document.getElementById(id);
+const log = (msg) => {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    $('log').prepend(d);
+};
+
+// If we opened a bare file (no fragment), seed the home route.
+if (!location.hash) navigate('/');
+
+// Route matchers - each is an independent reactive computed.
+const home = route('/');
+const user = route('/users/:id');
+const gallery = route('/gallery');
+const editor = route('/editor');
+
+// Live URL readout. Reading hash() keeps this in sync on every fragment change.
+effect(() => { hash(); $('hashval').textContent = location.hash || '(none)'; });
+effect(() => { $('pathname').textContent = pathname(); });
+
+// Which named route is active (for nav highlighting + the match readout).
+effect(() => {
+    const m = user();
+    $('match').textContent =
+        home() ? '/' :
+        m ? `/users/:id -> { id: "${m.id}" }` :
+        gallery() ? '/gallery' :
+        editor() ? '/editor' : '(no match)';
+});
+
+// Nav-link highlighting driven purely by the pathname signal.
+const links = [...document.querySelectorAll('#nav a')];
+effect(() => {
+    const p = pathname();
+    for (const a of links) {
+        const target = a.getAttribute('href').slice(1).split('?')[0];
+        a.classList.toggle('active', target === p || (target === '/' && p === '/'));
+    }
+});
+
+// The view panel. Surgical: the User view reads ?sort, the Gallery view reads
+// the repeated ?tag values via queryParamAll.
+const sort = queryParam('sort');
+const tags = queryParamAll('tag');
+
+effect(() => {
+    const v = $('view');
+    if (user()) {
+        v.innerHTML =
+            `<strong>User ${user().id}</strong>` +
+            `<div class="row">sort = <code>${sort() ?? '(unset)'}</code></div>` +
+            `<div class="row">` +
+            `<button data-sort="asc">?sort=asc</button>` +
+            `<button data-sort="desc">?sort=desc</button></div>`;
+    } else if (gallery()) {
+        const chips = tags().map((t) => `<span class="tag">${t}</span>`).join('') || '<span class="muted">no tags</span>';
+        v.innerHTML =
+            `<strong>Gallery</strong>` +
+            `<div class="row">tags: ${chips}</div>` +
+            `<div class="row"><button data-addtag>add a random tag</button></div>`;
+    } else if (editor()) {
+        v.innerHTML = `<strong>Editor</strong><p class="muted">Try navigating away with "dirty" checked.</p>`;
+    } else {
+        v.innerHTML = `<strong>Home</strong><p class="muted">Pick a route above. Everything is after the #.</p>`;
+    }
+});
+
+// Delegated view actions -> surgical query writes.
+$('view').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-sort]');
+    if (s) { navigate(`/users/${user().id}?sort=${s.dataset.sort}`); return; }
+    if (e.target.closest('[data-addtag]')) {
+        const pool = ['red', 'blue', 'green', 'gold', 'cyan'];
+        const next = [...tags(), pool[tags().length % pool.length]];
+        navigate('/gallery?' + next.map((t) => 'tag=' + t).join('&'));
+    }
+});
+
+// The guard: block leaving a dirty editor.
+effect(() => {
+    if (editor()) {
+        beforeNavigate((to) => {
+            if ($('dirty').checked && !to.startsWith('/editor')) {
+                log(`guard: cancelled navigation to ${to} (editor dirty)`);
+                return false;
+            }
+            return undefined;
+        });
+    } else {
+        beforeNavigate(null);
+    }
+});
+
+// Route nav clicks through navigate() so the guard applies. (Plain `#/` anchors
+// also work natively via hashchange, but then the guard - a programmatic-path
+// hook - would not see them; interceptLinks() is the history-mode counterpart.)
+$('nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    const href = a.getAttribute('href');
+    if (href && href[0] === '#') { e.preventDefault(); navigate(href.slice(1)); }
+});
+
+log(`ready - lite-router v${VERSION}, mode: hash`);
+</script>
+</body>
+</html>

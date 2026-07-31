@@ -10,9 +10,11 @@ export {
     hash,
     query,
     queryParam,
+    queryParamAll,
     queryObject,
     navigate,
     setQuery,
+    beforeNavigate,
     configure
 } from './src/RouterCore.js';
 

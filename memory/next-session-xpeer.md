@@ -76,6 +76,45 @@ holds), 16.0x surgical, npm pack includes testing.*+CHANGELOG (no test files),
 no "Karadjov". ASCII-only source (escaped éµ in torture VALUE_CHARS;
 em-dash/box-drawing match committed style). NOT committed.
 
-REMAINING ROADMAP: LR2 (v1.2.0 - mode:'hash' + beforeNavigate guard +
-queryParamAll?), then LR3 (v1.3.0 - bench protocol v3 + remaining torture in
-both modes + recipe docs). Dogfooding: REFORGE/RESEAM route via lite-router.
+LR1 v1.1.0 is now PUBLISHED on npm.
+
+LR2 = DONE (uncommitted, 2026-07-31). Full LR2 shipped as v1.2.0. User answered
+three forks with recommended options: guard scope = navigate() only (popstate
+observed not cancelled); queryParamAll = ship with custom equals; scope = full
+LR2. Additive + backward-compatible (default mode unchanged history).
+Delivered:
+- configure({mode:'hash'}) - route+query surface after # (#/users/42?sort=desc),
+  hashchange-driven. New RouterCore state `mode`; parseHashFragment() +
+  mode-aware readLocation()/navigate()/configure(). Hash-within-hash pinned:
+  #/a?b=c#section -> pathname /a, query b=c, hash #section. basePath inert in
+  hash mode (frag never carries base). SSR seed via configure({url}) takes the
+  fragment in hash mode.
+- beforeNavigate(fn|null) -> teardown. One sync slot on the programmatic path
+  (navigate/setQuery/interceptLinks): false cancels, string redirects (replace),
+  else proceeds. Same-target redirect proceeds (auth pattern terminates);
+  ping-pong fails closed (MAX_REDIRECTS=10 'redirect loop'). Throwing guard
+  aborts+propagates, router not wedged (guard runs before any mutation).
+  popstate/hashchange observed, never cancelled.
+- queryParamAll(key) -> Computed<string[]>, own paramAllCache + arraysEqual
+  (length+element) via computed(fn,{equals}) which lite-signal supports. Shared
+  frozen EMPTY_LIST when absent; order significant; same fail-closed contract.
+- Tests: test/dualmode.test.js (11 shared assertions x2 modes) + test/lr2.test.js
+  (22: hash semantics, guard cancel/redirect/proceed/throw/loop/teardown,
+  queryParamAll surgical/oracle). dom.js helper gained push/replace counters
+  (__counts/__resetCounts) for LR-04. Both new test files PURE ASCII.
+- example/demo.html (NEW) - hash mode from file:// via import map (maps bare
+  specifiers to ../index.js + ../node_modules/.../Signal.js). VERIFIED live in
+  browser pane: routing + guard + queryParamAll all work. NOT in files[]
+  (repo-only; import map paths don't resolve in an installed pkg).
+- index.js/index.d.ts: +queryParamAll +beforeNavigate +mode on ConfigureOptions.
+  README + llms.txt: mode/hash section, guard, queryParamAll, hash-within-hash,
+  test count 37->118. CHANGELOG [1.2.0]; VERSION 1.2.0 (three-place sync).
+Gates: 118/118 x2 deterministic, retained -0.010 B/nav (zero-alloc holds),
+16.0x surgical, tsc --strict exit 0 (3 @ts-expect-error fired), npm pack 12
+files (testing.*+CHANGELOG, no tests/demo), no "Karadjov", (c) Shinikchiev. NOT
+committed.
+
+REMAINING ROADMAP: LR3 (v1.3.0 - bench protocol v3 + two-machine provenance +
+remaining torture in BOTH modes + recipe docs; LR-02 cache-growth invariant
+already tested). Dogfooding: REFORGE/RESEAM route via lite-router. Open: commit
+v1.1.0 + v1.2.0 (both uncommitted).

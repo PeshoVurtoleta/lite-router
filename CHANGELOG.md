@@ -5,6 +5,45 @@ All notable changes to `@zakkster/lite-router` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — 2026-07-31
+
+Run everywhere the demos run. A hash-mode sync layer, a single navigation
+guard, and a multi-valued query reader. Additive and backward-compatible: the
+default mode is unchanged History, and every 1.1 caller keeps working.
+
+### Added
+
+- **`configure({ mode: 'hash' })`** — the whole route + query surface lives
+  after `#` (`#/users/42?sort=desc`), driven by `hashchange` with no history
+  rewrites, so routing works from `file://`, static hosts with no rewrite rules,
+  and sandboxed iframes. The public signal API is identical; only the sync layer
+  differs, and the full test suite runs in both modes. The one semantic
+  divergence: the `hash` trunk signal becomes the *fragment-within-the-fragment*
+  (a second `#` inside the route — `#/a?b=c#section` → hash `#section`).
+  `basePath` is inert in hash mode (the base lives before the `#`).
+- **`beforeNavigate(fn)`** — a single synchronous navigation guard (or `null` to
+  clear; returns a teardown). Runs on the programmatic path (`navigate`,
+  `setQuery`, `interceptLinks`) before the URL changes: return `false` to cancel,
+  a string to redirect (via `replace`), or anything else to proceed. A
+  same-target redirect proceeds (so the "send everything to `/login`" pattern
+  terminates); a genuine ping-pong redirect fails closed with a loop error.
+  Browser Back/Forward is observed, never cancelled. A throwing guard aborts and
+  propagates without wedging the router. Deliberately one slot, not a middleware
+  pipeline.
+- **`queryParamAll(key)`** — the multi-valued sibling of `queryParam` for
+  repeated keys (`?tag=a&tag=b` → `['a', 'b']`), memoized per key with a
+  length + element-wise equality so an unrelated key change — or a re-navigation
+  with identical values — wakes no subscriber, despite `getAll()` returning a
+  fresh array each time. Returns a shared frozen `[]` when absent; value order is
+  significant.
+- **Dual-mode test battery** (`test/dualmode.test.js`) running the whole
+  public-API surface in both `history` and `hash` mode, plus `test/lr2.test.js`
+  pinning the hash-mode semantics, the guard's cancel/redirect/proceed/throw/loop
+  behaviour, and `queryParamAll`'s surgical propagation.
+- **`example/demo.html`** now runs in hash mode directly from `file://` (import
+  map, no server), exercising a route param, `queryParamAll`, and a
+  `beforeNavigate` guard live.
+
 ## [1.1.0] — 2026-07-31
 
 Write-side ergonomics, sub-path hosting, an SSR seam, and typed params. Additive

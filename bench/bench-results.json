@@ -3,17 +3,17 @@
     {
       "label": "match /users/:id/posts/:postId (2 params)",
       "iterations": 1000000,
-      "ms": 642.189083,
-      "opsPerSec": 1557173.777119472
+      "ms": 688.301875,
+      "opsPerSec": 1452850.9020842055
     },
     {
       "label": "match static /about (miss + hit)",
       "iterations": 1000000,
-      "ms": 343.803375,
-      "opsPerSec": 2908639.276737757
+      "ms": 376.490458,
+      "opsPerSec": 2656109.8130141725
     }
   ],
-  "allocLine": "retained alloc/nav: 0.003 B  (1.5 KB over 500,000 navigations)",
+  "allocLine": "retained alloc/nav: -0.010 B  (-4.7 KB over 500,000 navigations)",
   "surgical": {
     "K": 16,
     "FLIPS": 10000,

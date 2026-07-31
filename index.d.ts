@@ -44,6 +44,17 @@ export const query: Computed<URLSearchParams>;
 export function queryParam(key: string): Computed<string | null>;
 
 /**
+ * The multi-valued sibling of {@link queryParam}: all values for a repeated key
+ * (`?tag=a&tag=b` → `['a', 'b']`), as a memoized computed. Returns a shared
+ * frozen `[]` when the key is absent. A length + element-wise equality keeps
+ * propagation surgical — an unrelated key change does not wake it. Same
+ * static-enumerability contract as {@link queryParam}.
+ *
+ * @param key e.g. `'tag'`, `'id'`
+ */
+export function queryParamAll(key: string): Computed<string[]>;
+
+/**
  * A plain-object snapshot of the current query string. Convenience escape hatch
  * for `query()` (a `URLSearchParams` does not spread, `JSON.stringify`, or
  * destructure). Allocates a fresh object per call and collapses duplicate keys
@@ -129,13 +140,21 @@ export function setQuery(
 
 export interface ConfigureOptions {
     /**
+     * `'history'` (default) or `'hash'`. In hash mode the whole route + query
+     * surface lives after `#` (`#/users/42?sort=desc`); the public signal API is
+     * identical, only the sync layer differs.
+     */
+    mode?: 'history' | 'hash';
+    /**
      * A URL prefix (e.g. `'/app'`) stripped from the `pathname` signal on read
-     * and prepended by `navigate` on write. For sub-path hosting.
+     * and prepended by `navigate` on write. For sub-path hosting. History mode
+     * only (inert in hash mode, where the base lives before the `#`).
      */
     basePath?: string;
     /**
      * Seed the full URL in a no-DOM (SSR/test) environment. Throws in the
-     * browser, where `window.location` is the source of truth.
+     * browser, where `window.location` is the source of truth. In hash mode the
+     * fragment (after the first `#`) is taken as the app URL.
      */
     url?: string;
 }
@@ -145,6 +164,21 @@ export interface ConfigureOptions {
  * router locks on first navigation and a later `configure()` throws.
  */
 export function configure(options?: ConfigureOptions): void;
+
+/**
+ * Install a single synchronous navigation guard, or clear it with `null`. Runs
+ * on the programmatic-navigation path only (`navigate`, `setQuery`,
+ * `interceptLinks`) before the URL changes: return `false` to cancel, a string
+ * to redirect (via `replace`), or anything else to proceed. Browser
+ * Back/Forward is observed, never cancelled. A guard that throws aborts the
+ * navigation and propagates, leaving the router usable.
+ *
+ * @param fn the guard, or `null` to clear
+ * @returns teardown that clears this guard if it is still the current one
+ */
+export function beforeNavigate(
+    fn: ((to: string) => boolean | string | void) | null
+): () => void;
 
 /**
  * Opt-in global link interceptor. Routes same-origin `<a>` clicks through
