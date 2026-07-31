@@ -3,15 +3,17 @@
  * Zero-GC, sub-2KB SPA router for the lite-signal ecosystem.
  */
 
-// Export the Trunk Signals and Navigation
+// Trunk signals, query readers/writers, navigation, and configuration.
 export {
     VERSION,
     pathname,
     hash,
     query,
     queryParam,
+    queryObject,
     navigate,
-    _resetRouter // @internal test-isolation utility
+    setQuery,
+    configure
 } from './src/RouterCore.js';
 
 // Export the Route Factory
@@ -19,3 +21,6 @@ export { route } from './src/RouteFactory.js';
 
 // Export the DOM Interceptor
 export { interceptLinks } from './src/LinkInterceptor.js';
+
+// `_resetRouter` is a test-isolation utility, exported from the
+// `@zakkster/lite-router/testing` subpath — deliberately not on this barrel.

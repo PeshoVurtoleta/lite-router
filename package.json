@@ -1,6 +1,6 @@
 {
   "name": "@zakkster/lite-router",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Zahary Shinikchiev <shinikchiev@yahoo.com>",
   "description": "Zero-GC, sub-2KB SPA router for the lite-signal ecosystem. URL pathname, query params, and route matches as fine-grained reactive signals — components re-render only when their slice of the URL actually changes.",
   "type": "module",
@@ -14,12 +14,20 @@
       "import": "./index.js",
       "types": "./index.d.ts",
       "default": "./index.js"
+    },
+    "./testing": {
+      "types": "./testing.d.ts",
+      "node": "./testing.js",
+      "import": "./testing.js",
+      "default": "./testing.js"
     }
   },
   "files": [
     "src/",
     "index.js",
     "index.d.ts",
+    "testing.js",
+    "testing.d.ts",
     "README.md",
     "CHANGELOG.md",
     "llms.txt",

@@ -1,1 +1,1 @@
-- [X-PEER done, LR1 next](next-session-xpeer.md) — v1.0.1 peer move shipped (uncommitted); next session is LR1 v1.1.0
+- [LR1 done, LR2 next](next-session-xpeer.md) — lite-router v1.1.0 built & verified (uncommitted): torture suite + SSR fix + setQuery/queryObject/configure/basePath/typed-params/testing-subpath. Next is LR2 (hash mode + guard)

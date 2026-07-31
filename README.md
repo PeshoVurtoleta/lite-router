@@ -236,9 +236,22 @@ All reads are lite-signal functions: **call them** to get the value (and, inside
 | `hash` | `Signal<string>` | `window.location.hash`, including the leading `#`. |
 | `query` | `Computed<URLSearchParams>` | Parsed query string. Re-derives only when the literal string changes. |
 
+> **`query()` is a `URLSearchParams`, not a plain object — read it with `.get()`.** It does not spread or serialize:
+> ```js
+> query().get('sort')   // 'asc'   ✅ the right way
+> { ...query() }        // {}      ❌ empty
+> JSON.stringify(query()) // '{}'   ❌ empty
+> query().sort          // undefined ❌
+> ```
+> Need a plain object (to spread, log, or serialize)? Use [`queryObject()`](#queryobject--recordstring-string). Reading one key reactively? Use [`queryParam(key)`](#queryparamkey--computedstring--null).
+
 ### `queryParam(key) → Computed<string | null>`
 
-A memoized computed for a single query key. Calling with the same key returns the **same** node (no graph explosion across views). Returns the value or `null` if absent. Propagation stops here unless *this key* changed.
+A memoized computed for a single query key. Calling with the same key returns the **same** node (no graph explosion across views). Returns the value or `null` if absent. Propagation stops here unless *this key* changed. Keys must be statically enumerable — each distinct key mints one cached node for the module's life (an unbounded set of dynamic keys fails closed with a `CapacityError` rather than leaking).
+
+### `queryObject() → Record<string, string>`
+
+A plain-object snapshot of the current query string, e.g. `{ sort: 'asc' }` — the escape hatch for `query()`'s `URLSearchParams`. Allocates a fresh object per call and collapses duplicate keys to their last value. Use `queryParam(key)` on hot paths and `query().getAll(key)` for multi-valued keys.
 
 ### `route(pattern) → Computed<Record<string,string> | null>`
 
@@ -252,7 +265,7 @@ Compiles `pattern` to a matcher signal. Returns a params object on match, `null`
 | `/files/:name.json` | `/files/report.json` | `{ name: 'report' }` |
 | `*` | anything | `{}` |
 
-Params are `decodeURIComponent`-decoded; a malformed escape falls back to the raw segment rather than throwing.
+Params are `decodeURIComponent`-decoded; a malformed escape falls back to the raw segment rather than throwing. When `pattern` is a **string literal**, the params object type is inferred from it (`route('/users/:id')` → `Computed<{ id: string } | null>`) — zero runtime cost, pure `.d.ts`.
 
 ### `navigate(to, options?)`
 
@@ -261,7 +274,31 @@ Params are `decodeURIComponent`-decoded; a malformed escape falls back to the ra
 | `to` | `string` | Target path/URL, e.g. `/users/42?tab=bio`. |
 | `options.replace` | `boolean` | Replace the current history entry instead of pushing. |
 
-Also: `navigate.back()` and `navigate.forward()`.
+Navigating to the URL the router already shows is a **no-op** — no duplicate history entry, no graph work. Fails closed (no-op) with no `window`. Also: `navigate.back()` and `navigate.forward()`.
+
+### `setQuery(patch, options?)`
+
+Surgically write query parameters, preserving every key not named in `patch`. A `null`/`undefined` value deletes its key; everything else is stringified. One `URLSearchParams` build and one navigation per call — the write-side mirror of `queryParam`.
+
+```js
+// at /list?sort=asc&page=1
+setQuery({ page: 2 });          // -> /list?sort=asc&page=2   (sort preserved)
+setQuery({ sort: null });       // -> /list?page=2            (sort deleted)
+setQuery({ view: 'grid' }, { replace: true });
+```
+
+### `configure(options?)`
+
+Startup-time configuration. Must be called **before the first `navigate()`** — the router locks on first navigation and a later `configure()` throws.
+
+| Option | Type | Description |
+|---|---|---|
+| `basePath` | `string` | A URL prefix (e.g. `/app`) stripped from `pathname` on read and prepended by `navigate` on write. For GitHub Pages / iframe sub-path hosting. `navigate('/x')` under base `/app` writes `/app/x` and the `pathname` signal reads `/x`. |
+| `url` | `string` | Seed the full URL with no `window` (SSR/tests). Throws in the browser, where `window.location` is the source of truth. |
+
+### `@zakkster/lite-router/testing`
+
+`import { _resetRouter } from '@zakkster/lite-router/testing'` — a test-isolation helper (clears the `queryParam` cache and all configuration, resets the trunk signals, re-binds listeners). Kept off the main barrel so it never reaches an app bundle.
 
 ### `interceptLinks(root?) → () => void`
 
@@ -337,7 +374,7 @@ Reproduces the throughput, allocation, and surgical-update numbers above on your
 
 | Command | What it does |
 |---|---|
-| `npm test` | The 37-test suite (GC test self-skips without the flag) |
+| `npm test` | The test suite, including fuzz/torture cases (GC test self-skips without the flag) |
 | `npm run test:gc` | Full suite including the zero-allocation guarantee |
 | `npm run bench` | Throughput + allocation + surgical-update benchmark |
 | `npm run verify` | `test:gc && bench` — the full CI-style check |

@@ -19,9 +19,63 @@ metadata:
   `npm pack --dry-run` includes CHANGELOG.md. README install block updated to
   install both packages. All changes additive -> hash parity on every function.
 
-**Next session = LR1 (v1.1.0)**, write-side ergonomics. See `ROADMAP.md` section
-LR1: setQuery(patch,{replace}) + unchanged-URL decision (LR-04), queryObject() +
-URLSearchParams-trap docs (LR-01), template-literal typed param inference
-(.d.ts only), configure({url}) + relocate `_resetRouter` to a `./testing` subpath
-(LR-03), basePath. Then LR2 (hash mode + beforeNavigate), LR3 (bench v3 + torture
-+ LR-02 paramCache invariant doc).
+X-PEER is now PUBLISHED (v1.0.1 on npm).
+
+**Next session = LR1 (v1.1.0), TORTURE-FIRST shape** (user decision 2026-07-31):
+write the stress/torture suite against the shipped v1.0.x surface FIRST, fix the
+gaps it names, THEN build LR1 features on the hardened base. One release, v1.1.0.
+
+PHASE 1 = DONE (uncommitted, 2026-07-31). test/torture.test.js (14 tests,
+seeded/deterministic) + SSR fix in RouterCore.navigate/back/forward (guard
+`typeof window`, fail closed instead of ReferenceError). 55/55 green x2,
+zero-alloc holds (-0.009 B/nav, 16.0x surgical), source change isolated to
+navigate/back/forward so hash parity holds elsewhere. Discovery: default
+lite-signal registry hard-caps at 1024 nodes and FAILS CLOSED (CapacityError) -
+so unbounded queryParam keys throw rather than leak (LR-02 made executable).
+Not yet version-bumped; folds into v1.1.0 with phase 2.
+
+PHASE 1 tasks (all delivered):
+- Pattern/matcher fuzz vs a naive segment-split reference matcher (seeded).
+- Percent-encoding fuzz: malformed escapes never throw, always yield a string.
+- Event-storm ordering: interleaved popstate/hashchange/navigate converge to
+  location truth, no torn state.
+- queryParam cache-growth invariant: N distinct keys -> N nodes (LR-02 doc),
+  repeated keys -> constant. Pins "keys must be statically enumerable".
+- Edge-case pinning matrix (all VERIFIED 2026-07-31):
+  * navigate() with no window THROWS raw ReferenceError <- REAL fail-closed gap;
+    module claims SSR-safe. FIX in phase 1 (guard), full SSR semantics via
+    configure({url}) in phase 2.
+  * route('/files/*') is a LITERAL star (only exact '*' is catch-all) - lock+doc.
+  * route('/:a-:b') vs /foo-bar-baz -> {a:'foo-bar',b:'baz'} greedy - pin.
+  * route('/f/:n.json') vs /f/a.b.json -> {n:'a.b'} - pin.
+  * /a/:id vs /a// (empty segment) -> null - pin.
+
+PHASE 2 = DONE (uncommitted, 2026-07-31). Full LR1 shipped as v1.1.0. User
+answered all four design forks with the recommended option: LR-04 = no-op on
+unchanged URL; queryObject = ship + allocate-per-read; _resetRouter = move to
+./testing subpath; scope = full LR1.
+Delivered:
+- setQuery(patch,{replace}) - surgical query writes (null/undefined deletes,
+  else String()); queryObject() - fresh {} snapshot per call.
+- navigate() unchanged-URL no-op (compares app-relative `to` to
+  pathname()+rawQuery()+hash()); LR-04 duplicate-history fixed.
+- configure({basePath,url}) - basePath strip/prepend + SSR virtual-location
+  seed; locks on first navigate() (late configure throws). New module state:
+  basePath/virtual/locked, readLocation()/stripBase()/addBase() (all with a
+  no-alloc fast lane when basePath is '').
+- Typed route params in index.d.ts (template-literal ParamKeys + TrimParam for
+  :name.json; non-literal string -> Record<string,string>). Validated with
+  ephemeral `npx typescript@5.6 tsc --strict` (exit 0, @ts-expect-error fired).
+- _resetRouter moved off main barrel to ./testing (testing.js + testing.d.ts +
+  package.json exports "./testing" + files[]). Existing tests still import it
+  from ../src/RouterCore.js (unchanged).
+- Docs: README URLSearchParams-trap callout (LR-01) + full new-API section;
+  llms.txt updated; CHANGELOG [1.1.0]; VERSION const -> 1.1.0 (three-place sync).
+Gates: 74/74 tests green x2 (deterministic), retained 0.003 B/nav (zero-alloc
+holds), 16.0x surgical, npm pack includes testing.*+CHANGELOG (no test files),
+no "Karadjov". ASCII-only source (escaped éµ in torture VALUE_CHARS;
+em-dash/box-drawing match committed style). NOT committed.
+
+REMAINING ROADMAP: LR2 (v1.2.0 - mode:'hash' + beforeNavigate guard +
+queryParamAll?), then LR3 (v1.3.0 - bench protocol v3 + remaining torture in
+both modes + recipe docs). Dogfooding: REFORGE/RESEAM route via lite-router.

@@ -44,13 +44,52 @@ export const query: Computed<URLSearchParams>;
 export function queryParam(key: string): Computed<string | null>;
 
 /**
+ * A plain-object snapshot of the current query string. Convenience escape hatch
+ * for `query()` (a `URLSearchParams` does not spread, `JSON.stringify`, or
+ * destructure). Allocates a fresh object per call and collapses duplicate keys
+ * to their last value — prefer `queryParam(key)` on hot paths.
+ */
+export function queryObject(): Record<string, string>;
+
+// ─── typed route params ────────────────────────────────────────────────────
+// Pure type-level inference over the pattern literal; zero runtime bytes. Trims
+// each captured `:name` to its leading word run, matching the runtime matcher
+// `:([a-zA-Z0-9_]+)` (so `/files/:name.json` infers the key `name`).
+
+/** Trim a captured param token at the first non-word delimiter (`.`, `-`). */
+type TrimParam<P extends string> = P extends `${infer H}.${string}`
+    ? TrimParam<H>
+    : P extends `${infer H}-${string}`
+      ? TrimParam<H>
+      : P;
+
+/** Union of `:param` names in a pattern literal. */
+type ParamKeys<S extends string> = S extends `${string}:${infer P}/${infer Rest}`
+    ? TrimParam<P> | ParamKeys<`/${Rest}`>
+    : S extends `${string}:${infer P}`
+      ? TrimParam<P>
+      : never;
+
+/** Params object inferred from a pattern literal (`{}` when it has none). */
+type RouteParams<S extends string> = [ParamKeys<S>] extends [never]
+    ? Record<string, never>
+    : { [K in ParamKeys<S>]: string };
+
+/**
  * Compile a pattern into a matcher computed. The read returns a params object
  * when the current `pathname` matches, or `null` otherwise. Literal characters
  * are matched literally (regex-escaped); a single trailing slash is optional.
  *
+ * A string literal pattern infers its params precisely:
+ *   `route('/users/:id')` -> `Computed<{ id: string } | null>`
+ *   `route('*')`          -> `Computed<{} | null>`
+ * A non-literal `string` pattern falls back to `Record<string, string>`.
+ *
  * @param pattern e.g. `'/users/:id'`, `'/files/:name.json'`, or `'*'` (catch-all)
  */
-export function route(pattern: string): Computed<Record<string, string> | null>;
+export function route<S extends string>(
+    pattern: S
+): Computed<(string extends S ? Record<string, string> : RouteParams<S>) | null>;
 
 export interface NavigateOptions {
     /** Replace the current history entry instead of pushing a new one. */
@@ -59,18 +98,53 @@ export interface NavigateOptions {
 
 export interface Navigate {
     /**
-     * Navigate programmatically and sync the reactive graph.
+     * Navigate programmatically and sync the reactive graph. Navigating to the
+     * URL the router already shows is a no-op (no duplicate history entry).
+     * Fails closed (no-op) with no `window`.
      * @param to Target path/URL, e.g. `'/users/42?tab=bio'`.
      * @param options Navigation options.
      */
     (to: string, options?: NavigateOptions): void;
-    /** Go back one entry in session history. */
+    /** Go back one entry in session history. No-op with no DOM. */
     back(): void;
-    /** Go forward one entry in session history. */
+    /** Go forward one entry in session history. No-op with no DOM. */
     forward(): void;
 }
 
 export const navigate: Navigate;
+
+/**
+ * Surgically write query parameters, preserving every key not named in `patch`.
+ * A `null`/`undefined` value deletes its key; everything else is stringified.
+ * The write-side mirror of `queryParam`; respects `{ replace }` and the
+ * unchanged-URL no-op.
+ *
+ * @param patch keys to set (any value, stringified) or delete (`null`/`undefined`)
+ * @param options navigation options
+ */
+export function setQuery(
+    patch: Record<string, string | number | boolean | null | undefined>,
+    options?: NavigateOptions
+): void;
+
+export interface ConfigureOptions {
+    /**
+     * A URL prefix (e.g. `'/app'`) stripped from the `pathname` signal on read
+     * and prepended by `navigate` on write. For sub-path hosting.
+     */
+    basePath?: string;
+    /**
+     * Seed the full URL in a no-DOM (SSR/test) environment. Throws in the
+     * browser, where `window.location` is the source of truth.
+     */
+    url?: string;
+}
+
+/**
+ * Configure the router. Must be called before the first `navigate()` — the
+ * router locks on first navigation and a later `configure()` throws.
+ */
+export function configure(options?: ConfigureOptions): void;
 
 /**
  * Opt-in global link interceptor. Routes same-origin `<a>` clicks through
@@ -82,9 +156,5 @@ export const navigate: Navigate;
  */
 export function interceptLinks(root?: EventTarget): () => void;
 
-/**
- * Reset the module to its initial state (clears caches, resets trunk signals,
- * re-binds listeners). Test-isolation utility only.
- * @internal
- */
-export function _resetRouter(): void;
+// `_resetRouter` is a test-isolation utility exported from
+// `@zakkster/lite-router/testing`, not this barrel.
