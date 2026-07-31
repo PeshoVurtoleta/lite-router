@@ -111,8 +111,9 @@ Delivered:
   test count 37->118. CHANGELOG [1.2.0]; VERSION 1.2.0 (three-place sync).
 Gates: 118/118 x2 deterministic, retained -0.010 B/nav (zero-alloc holds),
 16.0x surgical, tsc --strict exit 0 (3 @ts-expect-error fired), npm pack 12
-files (testing.*+CHANGELOG, no tests/demo), no "Karadjov", (c) Shinikchiev. NOT
-committed.
+files (testing.*+CHANGELOG, no tests/demo), no "Karadjov", (c) Shinikchiev.
+
+LR2 v1.2.0 is now PUBLISHED on npm (2026-07-31).
 
 REMAINING ROADMAP: LR3 (v1.3.0 - bench protocol v3 + two-machine provenance +
 remaining torture in BOTH modes + recipe docs; LR-02 cache-growth invariant
