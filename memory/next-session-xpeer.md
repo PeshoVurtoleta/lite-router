@@ -115,7 +115,37 @@ files (testing.*+CHANGELOG, no tests/demo), no "Karadjov", (c) Shinikchiev.
 
 LR2 v1.2.0 is now PUBLISHED on npm (2026-07-31).
 
-REMAINING ROADMAP: LR3 (v1.3.0 - bench protocol v3 + two-machine provenance +
-remaining torture in BOTH modes + recipe docs; LR-02 cache-growth invariant
-already tested). Dogfooding: REFORGE/RESEAM route via lite-router. Open: commit
-v1.1.0 + v1.2.0 (both uncommitted).
+Provenance closed (2026-07-31): commits 1.0.1/1.1.0/1.2.0 were already on origin;
+added annotated tags v1.0.1/v1.1.0/v1.2.0 + a docs commit (ROADMAP.md + memory)
+and pushed --follow-tags. ROADMAP.md (merged 3-package roadmap) now tracked.
+
+LR3 = DONE (uncommitted working tree, 2026-07-31). Built as v1.3.0. No new API,
+no behaviour change - the discipline/proof pass. Delivered:
+- test/helpers/torture-kit.js - extracted PRNG + refMatch oracle + generators;
+  torture.test.js refactored to import them (history-mode suite unchanged).
+- test/torture-hash.test.js (7 tests, PURE ASCII) - pattern fuzz, percent-encode
+  fuzz, and the navigate/popstate/hashchange event STORM re-run against the HASH
+  sync layer, same seeds + same oracle. Storm stresses the 3-way split of one '#'
+  into route/query/inner-fragment; pathname reader proven asleep through query-/
+  fragment-only churn. All green first try - hash layer survived fuzz, no bugs.
+- bench/bench.js rewritten to protocol v3 (PURE ASCII, was '-' not the old box):
+  machine provenance (CPU/cores/mem/node/router+lite-signal ver/ISO date), median
+  of 7 reps + IQR spread flag (>15%), and surgical SCALING CURVE K=1/8/16/50/100
+  -> 1.0x/8.0x/16.0x/49.8x/99.0x. bench-results.json protocol:3 w/ machines[]
+  slot for a 2nd machine (Intel box pending - only M4 Pro run stamped so far).
+- README: Recipes section (route-driven views + lite-signal-dom, lazy import()
+  w/ monotonic token, beforeNavigate auth/unsaved-changes); bench section ->
+  M4 Pro protocol-v3 numbers + scaling-curve table + mermaid; test count 118->125;
+  fuzz/torture coverage row; queryParam static-enumerability contract already
+  stated at API ref. llms.txt: perf block -> v3 + curve, fuzz "both modes",
+  guards/lazy-views note. CHANGELOG [1.3.0]; VERSION 1.3.0 (three-place sync).
+Gates: 125/125 x2 deterministic, retained -0.011 B/nav (zero-alloc holds),
+IQR ~1.2%, tsc --strict exit 0 (3 @ts-expect-error fired), npm pack 12 files
+(no tests/bench/demo), no "Karadjov", (c) Shinikchiev. NOT committed, NOT
+published.
+
+REMAINING ROADMAP: publish v1.3.0 when ready; then two-machine bench (append the
+Intel box to machines[]). Dogfooding gate: REFORGE/RESEAM route via lite-router
+(the real API-shape test). Other suite packages: X-PEER done here, but SD1
+(lite-signal-dom disposer) + SG1 (lite-signal-gsap quickTo) are the next
+cross-package items per ROADMAP.md.

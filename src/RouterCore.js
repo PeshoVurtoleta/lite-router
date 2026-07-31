@@ -1,7 +1,7 @@
 import { signal, computed } from '@zakkster/lite-signal';
 
 /** Package version. Kept in three-place sync with package.json and CHANGELOG.md. */
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 // ─────────────────────────────────────────────────────────
 //  CONFIG (opt-in; all default to the zero-ceremony behaviour)

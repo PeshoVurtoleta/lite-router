@@ -47,6 +47,7 @@ Measured on this machine (Node 22, one run — re-run `npm run bench`; **ratios 
 - [How it works](#how-it-works)
 - [The unique part: surgical updates](#the-unique-part-surgical-updates)
 - [API reference](#api-reference)
+- [Recipes](#recipes)
 - [Benchmarks](#benchmarks)
 - [Testing (for clients & QA)](#testing-for-clients--qa)
 - [Running the demo](#running-the-demo)
@@ -346,30 +347,110 @@ Delegates one `click` listener on `root` (default `document.body`) and routes sa
 
 ---
 
+## Recipes
+
+Patterns people actually build with. Each rests only on the public API above.
+
+### Route-driven views
+
+A route is just a computed, so a view swap is an `effect` that reads it — and because each `route()` and `queryParam()` is its own node, unrelated URL changes don't re-run the swap. Pair it with [`@zakkster/lite-signal-dom`](https://www.npmjs.com/package/@zakkster/lite-signal-dom) for the DOM binding, or drive any renderer from the same signals:
+
+```js
+import { route, pathname } from '@zakkster/lite-router';
+import { effect } from '@zakkster/lite-signal';
+
+const home  = route('/');
+const user  = route('/users/:id');
+const outlet = document.getElementById('outlet');
+
+effect(() => {
+  const u = user();                 // re-runs only when the /users/:id match changes
+  if (u) return void renderUser(outlet, u.id);
+  if (home()) return void renderHome(outlet);
+  renderNotFound(outlet);
+});
+
+// Nav highlighting is a per-link computed — the active link wakes, the rest sleep.
+for (const link of document.querySelectorAll('nav a')) {
+  const href = link.getAttribute('href');
+  effect(() => link.classList.toggle('active', pathname() === href));
+}
+```
+
+### Lazy view loading (code-splitting)
+
+Load a heavy view's module only when its route first matches, using a dynamic `import()` inside the route effect. Guard the async gap so a fast Back/Forward can't mount a stale view:
+
+```js
+import { route } from '@zakkster/lite-router';
+import { effect } from '@zakkster/lite-signal';
+
+const editor = route('/editor/:doc');
+let token = 0;
+
+effect(() => {
+  const m = editor();
+  if (!m) return;
+  const mine = ++token;                       // claim this navigation
+  import('./views/editor.js').then((mod) => {
+    if (mine === token) mod.mount(outlet, m.doc); // still the current route? mount.
+  });
+});
+```
+
+### Auth gates and unsaved-changes prompts
+
+`beforeNavigate` is one synchronous slot on the programmatic path. Return `false` to cancel, a string to redirect, `undefined` to proceed. A same-target redirect proceeds, so the "send everything to `/login`" pattern terminates on its own:
+
+```js
+import { beforeNavigate, navigate } from '@zakkster/lite-router';
+
+// Auth gate: bounce protected routes to /login until authenticated.
+beforeNavigate((to) => {
+  if (to.startsWith('/admin') && !isLoggedIn()) return '/login';
+});
+
+// Unsaved-changes guard: confirm before leaving a dirty editor.
+const off = beforeNavigate((to) =>
+  editorIsDirty() && !confirm('Discard unsaved changes?') ? false : undefined
+);
+// off() removes the guard when the editor unmounts.
+```
+
+Guards see only programmatic navigation; Back/Forward has already changed the URL by the time it fires, so it is observed, never cancelled. Keep it to this one slot — the moment a guard chain needs ordering, it wants a state machine, not a router.
+
+---
+
 ## Benchmarks
 
 ```bash
 node --expose-gc bench/bench.js     # or: npm run bench
 ```
 
-Runs three measurements, prints a table, and writes `bench/bench-results.json`. `--expose-gc` is required for the heap numbers.
+Runs four measurements under **bench protocol v3** (machine-stamped provenance; throughput as the median of 7 repetitions with the inter-quartile spread), prints a table, and writes `bench/bench-results.json`. `--expose-gc` is required for the heap numbers.
 
-Measured on Node 22 (linux/x64), one run. Absolute throughput varies by machine; the ratios don't.
+Measured on **Apple M4 Pro, Node 26 (darwin/arm64)**, median of 7 reps. Absolute throughput varies by machine and is stamped into the JSON artifact; the surgical ratio is machine-independent. (Protocol v3's cross-machine publish gate wants a second machine appended to `machines[]` — a data-collection step, pending.)
 
 | Measurement | Result |
 |---|---:|
-| Match `/users/:id/posts/:postId` (2 params) | **~507,000** navigations/sec |
-| Match static `/about` (alternating hit/miss) | **~855,000** navigations/sec |
-| Retained heap growth per navigation | **≈ 0 B** (−8 KB over 500k navs — i.e. noise) |
+| Match `/users/:id/posts/:postId` (2 params) | **~1,500,000** navigations/sec (IQR 1.2%) |
+| Match static `/about` (alternating hit/miss) | **~2,770,000** navigations/sec (IQR 1.3%) |
+| Retained heap growth per navigation | **≈ 0 B** (−5 KB over 500k navs — i.e. noise) |
 | Downstream re-renders vs naive (16 widgets) | **16× fewer** |
+
+**Surgical scaling curve** — one param flipped per navigation, `K` independent widgets each reading a different key. lite-router wakes ~one widget per navigation regardless of `K`; a naive router wakes all of them, so the advantage tracks the widget count:
+
+| Widgets `K` | 1 | 8 | 16 | 50 | 100 |
+|---|---:|---:|---:|---:|---:|
+| Re-runs vs naive | 1.0× | 8.0× | 16.0× | 49.8× | 99.0× |
 
 ```mermaid
 %%{init: {"theme":"dark"}}%%
 xychart-beta
-    title "Match throughput (thousand navigations/sec) — higher is better"
-    x-axis ["2-param route", "static route"]
-    y-axis "k navs/sec" 0 --> 900
-    bar [507, 855]
+    title "Surgical advantage scales with widget count (x fewer re-runs)"
+    x-axis ["1", "8", "16", "50", "100"]
+    y-axis "x fewer re-runs" 0 --> 100
+    bar [1, 8, 16, 49.8, 99]
 ```
 
 ### Why "≈ 0 bytes per navigation"
@@ -389,7 +470,7 @@ npm test          # full suite, no flags needed (the GC test self-skips)
 npm run test:gc   # everything including the zero-allocation guarantee
 ```
 
-A clean `npm run test:gc` ends with `pass 118, fail 0`. Suitable for CI. Coverage:
+A clean `npm run test:gc` ends with `pass 125, fail 0`. Suitable for CI. Coverage:
 
 | Group | What's tested |
 |---|---|
@@ -398,6 +479,7 @@ A clean `npm run test:gc` ends with `pass 118, fail 0`. Suitable for CI. Coverag
 | **Surgical updates** | changing `?page` does **not** re-run a `?sort` consumer; the consumer wakes exactly once when `?sort` moves |
 | Route matching | single/multi params, URL-decoding, malformed-escape fallback, trailing slash, catch-all, slash boundaries |
 | **Regex escaping** | a literal `.` is not a wildcard; literal suffix around a `:param` |
+| **Fuzz / torture** | seeded pattern & percent-encoding fuzz vs a naive reference matcher, and an interleaved navigate/popstate/hashchange event storm — run in **both** `history` and `hash` mode |
 | **Both sync modes** | the whole public-API battery runs in `history` **and** `hash` mode (parity by contract) |
 | **Hash mode** | fragment-within-fragment (`#/a?b=c#section`) semantics; `hashchange` sync; `basePath` inert |
 | **`beforeNavigate`** | cancel / redirect / proceed; same-target collapse; ping-pong loop fails closed; a throwing guard doesn't wedge; `popstate` observed not cancelled |

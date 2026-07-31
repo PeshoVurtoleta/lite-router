@@ -5,6 +5,43 @@ All notable changes to `@zakkster/lite-router` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] — 2026-07-31
+
+The discipline pass. No new API and no behaviour change — this release hardens
+and proves what 1.2 shipped, and documents the patterns people actually build
+with. Every 1.2 caller keeps working unchanged.
+
+### Added
+
+- **Hash-mode torture suite** (`test/torture-hash.test.js`) — the mode-sensitive
+  pressures (pattern & matcher fuzz, malformed percent-encoding fuzz, and the
+  interleaved navigate/popstate/hashchange event storm) now run against the
+  **hash** sync layer too, fuzzing from the same seeds through the same reference
+  oracle as the history-mode suite (`test/helpers/torture-kit.js`). The storm
+  stresses the three-way split of a single `#` into route, query, and inner
+  fragment; a pathname reader is proven to stay asleep through query- and
+  fragment-only churn under the storm.
+- **Bench protocol v3** (`bench/bench.js`) — every run is stamped with machine
+  provenance (CPU, cores, memory, Node, router and lite-signal versions, ISO
+  date). Throughput is reported as the **median over 7 repetitions with the
+  inter-quartile spread**, flagged when a sample is noisy, instead of a single
+  timing. `bench/bench-results.json` is protocol-conformant, with a
+  `machines[]` slot for a second machine's run.
+- **Surgical scaling curve** — the surgical-update benchmark now sweeps
+  `K = 1, 8, 16, 50, 100` independent widgets and records the wake-up ratio at
+  each, showing the advantage scales ~linearly with the widget count
+  (1x -> ~99x). This is the plot behind the "~Nx fewer re-runs" claim.
+- **Recipe cookbook** in the README — route-driven views (integrating with
+  `@zakkster/lite-signal-dom`), lazy view loading via dynamic `import()` inside a
+  route effect, and auth-gate / unsaved-changes patterns via `beforeNavigate`.
+
+### Documented
+
+- **`queryParam` keys must be statically enumerable** is now stated as a contract
+  in the README, with the executable consequence spelled out: an unbounded set of
+  dynamic keys does not leak silently — it fails closed with a `CapacityError`
+  at the reactive registry ceiling (the invariant already tested since 1.1).
+
 ## [1.2.0] — 2026-07-31
 
 Run everywhere the demos run. A hash-mode sync layer, a single navigation

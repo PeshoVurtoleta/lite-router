@@ -21,6 +21,10 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDOM } from './helpers/dom.js';
+import {
+    mulberry32, pick, intBetween, tryDecode, refMatch,
+    randLiteral, randName, randValue,
+} from './helpers/torture-kit.js';
 
 installDOM('https://app.test/');
 
@@ -31,99 +35,8 @@ const { effect, stats, dispose } = await import('@zakkster/lite-signal');
 
 beforeEach(() => _resetRouter());
 
-// ─────────────────────────────────────────────────────────
-//  Deterministic PRNG + helpers
-// ─────────────────────────────────────────────────────────
-
-/** mulberry32 - tiny seedable PRNG so a failure is reproducible from its seed. */
-function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-        a |= 0;
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
-const pick = (rng, arr) => arr[(rng() * arr.length) | 0];
-const intBetween = (rng, lo, hi) => lo + ((rng() * (hi - lo + 1)) | 0);
-
-/** route()'s own decode contract: decoded, or the raw segment if it throws. */
-function tryDecode(seg) {
-    try {
-        return decodeURIComponent(seg);
-    } catch {
-        return seg;
-    }
-}
-
-function splitSegs(p) {
-    const parts = p.split('/');
-    if (parts[0] === '') parts.shift();
-    return parts;
-}
-const stripOneTrailingSlash = (p) => p.replace(/\/$/, '');
-
-/**
- * Naive reference matcher, deliberately written a different way than
- * compilePattern (string split, no regex). Mirrors the documented contract:
- * one segment per pattern segment, `:name` captures a non-empty segment and is
- * URL-decoded, a literal must match exactly, one trailing slash is optional.
- */
-function refMatch(pattern, path) {
-    if (pattern === '*') return {};
-    const pSegs = splitSegs(stripOneTrailingSlash(pattern));
-    const aSegs = splitSegs(stripOneTrailingSlash(path));
-    if (pSegs.length !== aSegs.length) return null;
-    const params = {};
-    for (let i = 0; i < pSegs.length; i++) {
-        const ps = pSegs[i];
-        if (ps.charCodeAt(0) === 58 /* ':' */) {
-            if (aSegs[i].length === 0) return null; // [^/]+ requires >= 1 char
-            params[ps.slice(1)] = tryDecode(aSegs[i]);
-        } else if (ps !== aSegs[i]) {
-            return null;
-        }
-    }
-    return params;
-}
-
-// Chars that survive `new URL()` pathname normalisation unchanged. Includes
-// regex metacharacters (. + ( )) so the fuzz exercises compilePattern's
-// escaping. Excludes '/' ':' '*' ' ' to stay unambiguous and non-normalised.
-const LITERAL_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789.+()-_';
-const NAME_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
-// Raw param values (pre-encode); may include chars that URL-encode, since the
-// value is put through encodeURIComponent and route() decodes it back.
-// Includes chars that URL-encode (space, /, ?, #, non-ASCII) so the encode/
-// decode round-trip is exercised; \u escapes keep this source file ASCII-only.
-const VALUE_CHARS = 'abcXYZ012 /?#&=.+()%\u00e9\u00b5';
-
-function randLiteral(rng) {
-    let s = '';
-    const n = intBetween(rng, 1, 8);
-    for (let i = 0; i < n; i++) s += pick(rng, LITERAL_CHARS);
-    return s;
-}
-function randName(rng, used) {
-    for (;;) {
-        let s = '';
-        const n = intBetween(rng, 1, 6);
-        for (let i = 0; i < n; i++) s += pick(rng, NAME_CHARS);
-        if (!used.has(s)) {
-            used.add(s);
-            return s;
-        }
-    }
-}
-function randValue(rng) {
-    let s = '';
-    const n = intBetween(rng, 1, 6);
-    for (let i = 0; i < n; i++) s += pick(rng, VALUE_CHARS);
-    return s;
-}
+// PRNG, oracle (refMatch), and generators live in ./helpers/torture-kit.js so
+// the hash-mode suite fuzzes against byte-identical inputs and the same oracle.
 
 // ─────────────────────────────────────────────────────────
 //  1. Pattern / matcher fuzz
