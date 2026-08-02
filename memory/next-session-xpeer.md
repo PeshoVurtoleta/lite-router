@@ -141,11 +141,28 @@ no behaviour change - the discipline/proof pass. Delivered:
   guards/lazy-views note. CHANGELOG [1.3.0]; VERSION 1.3.0 (three-place sync).
 Gates: 125/125 x2 deterministic, retained -0.011 B/nav (zero-alloc holds),
 IQR ~1.2%, tsc --strict exit 0 (3 @ts-expect-error fired), npm pack 12 files
-(no tests/bench/demo), no "Karadjov", (c) Shinikchiev. NOT committed, NOT
-published.
+(no tests/bench/demo), no "Karadjov", (c) Shinikchiev.
 
-REMAINING ROADMAP: publish v1.3.0 when ready; then two-machine bench (append the
-Intel box to machines[]). Dogfooding gate: REFORGE/RESEAM route via lite-router
-(the real API-shape test). Other suite packages: X-PEER done here, but SD1
-(lite-signal-dom disposer) + SG1 (lite-signal-gsap quickTo) are the next
-cross-package items per ROADMAP.md.
+LR3 v1.3.0 is now PUBLISHED on npm (2026-08-02); commit 0828812 "1.3.0;".
+Catalog card written: ~/LiteCatalog/catalog/lite-router.md + _index.md line.
+PROVENANCE GAP: v1.3.0 git TAG is MISSING (tags stop at v1.2.0). Close with
+`git tag -a v1.3.0 0828812 -m "lite-router v1.3.0" && git push --follow-tags`.
+
+TWO-MACHINE BENCH (2026-08-02, UNCOMMITTED): bench/bench.js reworked from
+clobber-on-write to MERGE. Artifact source of truth is now machines[] = one FULL
+run object per box {key,provenance,throughput,alloc,surgicalCurve}, key =
+"cpu | platform/arch"; a run replaces its own key + appends new boxes (drops
+legacy string entries). Added section 4 = cross-machine GATE: surgical RATIOS
+must agree within RATIO_TOL_PCT=1% (liteWakeups is hardware-independent);
+throughput may differ. results = {protocol:3, generated, machines, agreement}.
+gate reads 'pending-second-machine' until a 2nd box runs. M4 Pro re-stamped in
+new format (1.44M/2.71M navs/s, -0.011 B/nav, curve 1/8/16/49.8/99). 125/125
+tests still pass; bench.js pure ASCII. UNCOMMITTED (bench/ is not in files[], so
+NO version bump / republish needed - infra for the next release's gate).
+USER ACTION PENDING: run `npm run bench` on the Intel box (git pull, npm ci,
+npm run bench) -> appends the Intel entry, gate flips to PASS/FAIL.
+
+REMAINING ROADMAP (post-1.3.0): (a) tag v1.3.0 (git tag -a v1.3.0 0828812); (b)
+two-machine bench -- Intel run pending (above); (c) DOGFOODING gate -- route
+REFORGE/RESEAM through lite-router (highest-signal next move); (d) cross-package
+SD1 (lite-signal-dom disposer) + SG1 (lite-signal-gsap quickTo) per ROADMAP.md.

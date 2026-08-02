@@ -18,8 +18,12 @@
  *
  * PROTOCOL v3 GATE (publish): two machines in `machines[]` - a throughput box
  * (M-series) and a small-regression box (Intel) - agreeing on the surgical
- * curve within noise. This run stamps ONE machine; the gate needs the second
- * appended before a release quotes throughput as cross-machine.
+ * curve within noise. The artifact's source of truth is `machines[]`: one full
+ * run per box, keyed by "cpu | platform/arch". A run MERGES - it replaces its
+ * own key and appends a new box - so a second machine's `npm run bench` is
+ * additive, never clobbering. Section 4 checks the surgical RATIOS agree across
+ * every machine on record (liteWakeups is hardware-independent); that agreement
+ * is the gate a release quotes before claiming the curve is cross-machine.
  */
 
 import os from 'node:os';
@@ -159,16 +163,65 @@ function surgical(K, FLIPS) {
 const FLIPS = 10_000;
 const surgicalCurve = [1, 8, 16, 50, 100].map((K) => surgical(K, FLIPS));
 
-// ---- Report --------------------------------------------------------------
-const results = {
-    protocol: 3,
+// This machine's complete run. Stable `key` = hardware + platform, so a re-run
+// on the same box REPLACES its own entry while a different box APPENDS.
+const thisRun = {
+    key: `${provenance.cpu} | ${provenance.platform}/${provenance.arch}`,
     provenance,
     throughput: [r1, r2],
     alloc,
     surgicalCurve,
-    machines: [provenance.cpu], // second-machine slot: append the Intel box here
 };
 
+// ---- merge into the multi-machine artifact -------------------------------
+// The protocol-v3 file's source of truth is `machines[]`: one full run per box.
+// A run reads the prior file, drops any stale entry for its own key (and any
+// legacy string entries from before this format), and re-inserts itself. This
+// is what lets a second machine's `npm run bench` be additive, not clobbering.
+const artifactURL = new URL('./bench-results.json', import.meta.url);
+let machines = [];
+try {
+    const { readFileSync } = await import('node:fs');
+    const prior = JSON.parse(readFileSync(artifactURL, 'utf8'));
+    if (Array.isArray(prior.machines)) {
+        machines = prior.machines.filter(
+            (m) => m && typeof m === 'object' && m.key !== thisRun.key
+        );
+    }
+} catch { /* no prior file, or unreadable - start fresh */ }
+machines.push(thisRun);
+machines.sort((a, b) => a.key.localeCompare(b.key)); // stable order across runs
+
+// ---- cross-machine surgical-curve agreement (the publish gate) -----------
+// liteWakeups is algorithm-only (hardware-independent), so the surgical RATIO
+// must agree across machines to within noise; throughput may differ freely.
+// Divergence beyond tolerance means the machines disagree on the core claim -
+// a real regression, not measurement scatter.
+const RATIO_TOL_PCT = 1;
+function surgicalAgreement(all) {
+    if (all.length < 2) return { machines: all.length, gate: 'pending-second-machine', perK: [] };
+    const Ks = all[0].surgicalCurve.map((s) => s.K);
+    const perK = Ks.map((K) => {
+        const ratios = all.map((m) => {
+            const row = m.surgicalCurve.find((s) => s.K === K);
+            return row ? row.ratio : NaN;
+        });
+        const mean = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+        const maxDevPct = Math.max(...ratios.map((r) => Math.abs(r - mean) / mean * 100));
+        return { K, ratios, maxDevPct, agree: maxDevPct <= RATIO_TOL_PCT };
+    });
+    return {
+        machines: all.length,
+        tolerancePct: RATIO_TOL_PCT,
+        gate: perK.every((p) => p.agree) ? 'PASS' : 'FAIL',
+        perK,
+    };
+}
+const agreement = surgicalAgreement(machines);
+
+const results = { protocol: 3, generated: provenance.date, machines, agreement };
+
+// ---- Report --------------------------------------------------------------
 const RULE = '-'.repeat(64);
 console.log('\n@zakkster/lite-router - benchmark (protocol v3)\n' + RULE);
 console.log(`${provenance.cpu} - ${provenance.cores} cores - ${provenance.totalMemGB} GB`);
@@ -195,15 +248,23 @@ for (const s of surgicalCurve) {
         `   ${String(s.K).padStart(7)} | ${fmt(s.liteWakeups).padStart(13)} | ${fmt(s.naiveWakeups).padStart(14)} | ${s.ratio.toFixed(1).padStart(6)}x`
     );
 }
+
+console.log('\n4. Cross-machine gate  (surgical ratios, tol ' + RATIO_TOL_PCT + '%)');
+console.log(`   machines on record: ${machines.map((m) => m.key).join('  +  ')}`);
+if (agreement.gate === 'pending-second-machine') {
+    console.log('   [ ] PENDING - one machine stamped; run on a second box to close the gate.');
+} else {
+    for (const p of agreement.perK) {
+        console.log(`   K=${String(p.K).padStart(3)}  ratios ${p.ratios.map((r) => r.toFixed(1)).join(' / ')}  maxdev ${p.maxDevPct.toFixed(2)}%  ${p.agree ? 'ok' : '[!] DIVERGES'}`);
+    }
+    console.log(`   gate: ${agreement.gate}`);
+}
 console.log(RULE + '\n');
 
 // Machine-readable artifact for CI / README regeneration.
 try {
     const { writeFileSync, mkdirSync } = await import('node:fs');
     mkdirSync(new URL('.', import.meta.url), { recursive: true });
-    writeFileSync(
-        new URL('./bench-results.json', import.meta.url),
-        JSON.stringify(results, null, 2)
-    );
-    console.log('wrote bench/bench-results.json');
+    writeFileSync(artifactURL, JSON.stringify(results, null, 2));
+    console.log(`wrote bench/bench-results.json (${machines.length} machine${machines.length === 1 ? '' : 's'})`);
 } catch { /* ignore */ }

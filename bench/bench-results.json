@@ -1,78 +1,86 @@
 {
   "protocol": 3,
-  "provenance": {
-    "date": "2026-07-31T05:32:15.199Z",
-    "routerVersion": "1.3.0",
-    "liteSignal": "1.4.2",
-    "node": "v26.3.1",
-    "platform": "darwin",
-    "arch": "arm64",
-    "cpu": "Apple M4 Pro",
-    "cores": 12,
-    "totalMemGB": 24,
-    "gc": true
-  },
-  "throughput": [
-    {
-      "label": "match /users/:id/posts/:postId (2 params)",
-      "iterations": 1000000,
-      "reps": 7,
-      "medianOpsPerSec": 1467420.0645848257,
-      "iqrPct": 0.4598399276510367,
-      "spreadFlag": false
-    },
-    {
-      "label": "match static /about (miss + hit)",
-      "iterations": 1000000,
-      "reps": 7,
-      "medianOpsPerSec": 2703768.988809568,
-      "iqrPct": 0.9260381055233335,
-      "spreadFlag": false
-    }
-  ],
-  "alloc": {
-    "perNavBytes": -0.011152,
-    "N": 500000,
-    "totalKB": -5.4453125
-  },
-  "surgicalCurve": [
-    {
-      "K": 1,
-      "FLIPS": 10000,
-      "liteWakeups": 10000,
-      "naiveWakeups": 10000,
-      "ratio": 1
-    },
-    {
-      "K": 8,
-      "FLIPS": 10000,
-      "liteWakeups": 10007,
-      "naiveWakeups": 80000,
-      "ratio": 7.9944039172579195
-    },
-    {
-      "K": 16,
-      "FLIPS": 10000,
-      "liteWakeups": 10015,
-      "naiveWakeups": 160000,
-      "ratio": 15.976035946080879
-    },
-    {
-      "K": 50,
-      "FLIPS": 10000,
-      "liteWakeups": 10049,
-      "naiveWakeups": 500000,
-      "ratio": 49.75619464623345
-    },
-    {
-      "K": 100,
-      "FLIPS": 10000,
-      "liteWakeups": 10099,
-      "naiveWakeups": 1000000,
-      "ratio": 99.01970492127934
-    }
-  ],
+  "generated": "2026-08-02T05:39:48.002Z",
   "machines": [
-    "Apple M4 Pro"
-  ]
+    {
+      "key": "Apple M4 Pro | darwin/arm64",
+      "provenance": {
+        "date": "2026-08-02T05:39:48.002Z",
+        "routerVersion": "1.3.0",
+        "liteSignal": "1.4.2",
+        "node": "v26.3.1",
+        "platform": "darwin",
+        "arch": "arm64",
+        "cpu": "Apple M4 Pro",
+        "cores": 12,
+        "totalMemGB": 24,
+        "gc": true
+      },
+      "throughput": [
+        {
+          "label": "match /users/:id/posts/:postId (2 params)",
+          "iterations": 1000000,
+          "reps": 7,
+          "medianOpsPerSec": 1664421.31515392,
+          "iqrPct": 1.5103374442057635,
+          "spreadFlag": false
+        },
+        {
+          "label": "match static /about (miss + hit)",
+          "iterations": 1000000,
+          "reps": 7,
+          "medianOpsPerSec": 2753120.463821068,
+          "iqrPct": 1.0793951924440595,
+          "spreadFlag": false
+        }
+      ],
+      "alloc": {
+        "perNavBytes": -0.010992,
+        "N": 500000,
+        "totalKB": -5.3671875
+      },
+      "surgicalCurve": [
+        {
+          "K": 1,
+          "FLIPS": 10000,
+          "liteWakeups": 10000,
+          "naiveWakeups": 10000,
+          "ratio": 1
+        },
+        {
+          "K": 8,
+          "FLIPS": 10000,
+          "liteWakeups": 10007,
+          "naiveWakeups": 80000,
+          "ratio": 7.9944039172579195
+        },
+        {
+          "K": 16,
+          "FLIPS": 10000,
+          "liteWakeups": 10015,
+          "naiveWakeups": 160000,
+          "ratio": 15.976035946080879
+        },
+        {
+          "K": 50,
+          "FLIPS": 10000,
+          "liteWakeups": 10049,
+          "naiveWakeups": 500000,
+          "ratio": 49.75619464623345
+        },
+        {
+          "K": 100,
+          "FLIPS": 10000,
+          "liteWakeups": 10099,
+          "naiveWakeups": 1000000,
+          "ratio": 99.01970492127934
+        }
+      ]
+    }
+  ],
+  "agreement": {
+    "machines": 1,
+    "gate": "pending-second-machine",
+    "perK": []
+  }
 }
